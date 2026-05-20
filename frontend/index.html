@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Dashboard v2</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --accent: #6c63ff;
+      --accent2: #00d4aa;
+      --text: #e2e8f0;
+      --muted: #8892a4;
+      --danger: #f56565;
+      --success: #48bb78;
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, sans-serif; min-height: 100vh; }
+    header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 1rem 2rem; display: flex; align-items: center; gap: 1rem; }
+    header h1 { font-size: 1.25rem; font-weight: 700; color: var(--accent); }
+    header span { color: var(--muted); font-size: 0.8rem; }
+    .badge { background: var(--accent); color: #fff; font-size: 0.65rem; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+
+    main { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+
+    .section-title { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 1rem; margin-top: 2rem; }
+
+    /* Ingest Form */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.5rem; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
+    label { font-size: 0.75rem; color: var(--muted); display: block; margin-bottom: 4px; }
+    input, select { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 0.5rem 0.75rem; font-size: 0.85rem; outline: none; transition: border-color 0.2s; }
+    input:focus, select:focus { border-color: var(--accent); }
+    .btn { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 0.6rem 1.5rem; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: opacity 0.2s; margin-top: 1rem; }
+    .btn:hover { opacity: 0.85; }
+    .btn-sm { padding: 0.4rem 0.9rem; font-size: 0.75rem; margin-top: 0; }
+    #ingest-status { font-size: 0.8rem; margin-top: 0.5rem; min-height: 1rem; }
+    .ok { color: var(--success); }
+    .err { color: var(--danger); }
+
+    /* Model selector */
+    .model-bar { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+    .model-bar select { max-width: 260px; }
+
+    /* Stats grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem; }
+    .stat-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .stat-value { font-size: 1.6rem; font-weight: 700; color: var(--text); margin-top: 0.25rem; }
+    .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 0.1rem; }
+
+    .grafana-link { display: inline-block; margin-top: 1.5rem; color: var(--accent2); font-size: 0.8rem; text-decoration: none; border: 1px solid var(--accent2); padding: 0.4rem 0.9rem; border-radius: 6px; transition: background 0.2s; }
+    .grafana-link:hover { background: var(--accent2); color: #000; }
+
+    #no-data { color: var(--muted); font-size: 0.85rem; margin-top: 1rem; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>LLM Dashboard</h1>
+    <span class="badge">v2</span>
+    <span>Kafka · Redis · Prometheus · PostgreSQL</span>
+  </header>
+
+  <main>
+    <p class="section-title">Ingest Metric</p>
+    <div class="card">
+      <form id="ingest-form">
+        <div class="form-grid">
+          <div>
+            <label>Model Name</label>
+            <input type="text" id="f-model" placeholder="gpt-4o" required />
+          </div>
+          <div>
+            <label>Provider</label>
+            <select id="f-provider">
+              <option>OpenAI</option>
+              <option>Anthropic</option>
+              <option>Groq</option>
+              <option>Cohere</option>
+              <option>Together</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label>Prompt Tokens</label>
+            <input type="number" id="f-prompt" value="512" min="0" required />
+          </div>
+          <div>
+            <label>Completion Tokens</label>
+            <input type="number" id="f-completion" value="256" min="0" required />
+          </div>
+          <div>
+            <label>Latency (ms)</label>
+            <input type="number" id="f-latency" value="850" min="0" step="0.1" required />
+          </div>
+          <div>
+            <label>Success</label>
+            <select id="f-success">
+              <option value="true">True</option>
+              <option value="false">False</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn">Send to Kafka</button>
+        <div id="ingest-status"></div>
+      </form>
+    </div>
+
+    <p class="section-title">Model Statistics</p>
+    <div class="model-bar">
+      <select id="model-select"><option value="">— select model —</option></select>
+      <button class="btn btn-sm" id="load-btn">Load Stats</button>
+      <button class="btn btn-sm" id="refresh-models-btn" style="background:var(--surface);border:1px solid var(--border);">Refresh Models</button>
+    </div>
+
+    <div class="stats-grid" id="stats-grid" style="display:none"></div>
+    <p id="no-data">No data found for this model.</p>
+
+    <a class="grafana-link" href="http://localhost:3000" target="_blank">Open Grafana Dashboard →</a>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
